@@ -58,6 +58,9 @@ Envía un paquete minúsculo de 1 byte a tu router cada **0,2 segundos**, solo p
 - Registra la temperatura y te dice **cuándo el teléfono ya se enfrió lo suficiente para reiniciar**.
 - Arranca sola al encender el teléfono.
 
+**🌐 También puede proteger sin red (opcional, desde la 2.1.0).**
+Cuando no estás conectado a ningún Wi-Fi (por ejemplo, al salir de casa y pasar a datos móviles), no hay router al que mandar paquetes, así que el chip volvería a dormirse. Con *Proteger sin red* activado, la app crea un **punto de acceso local** temporal y sigue mandando los mismos paquetes minúsculos a través de él. Se apaga solo apenas te conectas a una red. Necesita el permiso *Dispositivos cercanos* (no se usa para ubicación), gasta más batería y los dispositivos cercanos lo ven como una red protegida con clave.
+
 ## Si tu Wi-Fi ya está caído
 
 1. **Apaga el teléfono por completo** (no reiniciar).
@@ -78,7 +81,9 @@ Requiere Android 14 o superior. Probada en un Pixel 8 Pro con Android 17.
 
 ### Ajustes
 
-- **Proteger con la pantalla apagada**: sigue protegiendo con el teléfono en el bolsillo, a cambio de más consumo de batería. Desactivado por defecto.
+- **Proteger con la pantalla apagada**: sigue protegiendo con el teléfono en el bolsillo, a cambio de más consumo de batería. Activado por defecto (recomendado para esta falla).
+- **Proteger sin red**: ver arriba. Desactivado por defecto.
+- **Unidad de temperatura**: automática (°F en teléfonos de EE. UU., °C en el resto) o elegir °C / °F.
 - **Límites de temperatura**: por defecto 28 °C (seguro para reiniciar) y 30 °C (zona de riesgo), medidos en un Pixel 8 Pro. Ajústalos para tu teléfono.
 
 ### Opcional: diagnóstico detallado (ADB)
@@ -96,7 +101,7 @@ Android pide confirmación ("permitir por esta vez") y quita estos permisos en c
 
 - Es una **mitigación para un problema de hardware, no una reparación**. Si la conexión está muy dañada, ningún software lo va a resolver.
 - No puede evitar una falla **al encender** (la conexión tiene que establecerse al menos una vez); para eso sirven los pasos de enfriamiento.
-- Mantener el chip despierto consume algo más de batería.
+- Mantener el chip despierto consume algo más de batería, y más en el modo *Proteger sin red*.
 - Por ahora está probada en un solo teléfono. Comparte tus resultados en [Issues](../../issues): ayudan a todos.
 
 ## Compilar desde el código

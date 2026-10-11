@@ -45,7 +45,9 @@ import java.util.regex.Pattern;
  * Servicio en primer plano que:
  *  1) envía un paquete UDP minúsculo por el Wi-Fi cada 200 ms, para que el driver (bcmdhd, idletime 500 ms)
  *     no ponga el enlace PCIe en reposo y no tenga que re-entrenarlo (ahí ocurre PCIE_RC_LINK_UP_FAIL);
- *  2) registra caídas del Wi-Fi, estado de batería/temperatura y los mensajes del sistema sobre el Wi-Fi.
+ *  2) sin red Wi-Fi conectada: crea un punto de acceso local temporal (LocalOnlyHotspot) y manda el mismo
+ *     paquete en broadcast por esa interfaz, para que el chip tampoco quede ocioso;
+ *  3) registra caídas del Wi-Fi, estado de batería/temperatura y los mensajes del sistema sobre el Wi-Fi.
  */
 public class GuardService extends Service {
     static final String PREFS = "guardian";
@@ -55,6 +57,7 @@ public class GuardService extends Service {
     static final String PREF_ULTIMA_CAIDA = "ultima_caida";
     static final String PREF_ESPERANDO_ENFRIAR = "esperando_enfriar";
     static final String PREF_AVISO_FRIO = "aviso_frio";
+    static final String PREF_SIN_RED = "sin_red";
 
     static final String PREF_UMBRAL_REINICIO = "umbral_reinicio";
     static final String PREF_UMBRAL_RIESGO = "umbral_riesgo";
@@ -93,6 +96,8 @@ public class GuardService extends Service {
     static volatile long enviados;
     static volatile long errores;
     static volatile String puerta = "";
+    static volatile boolean apActivo;
+    static volatile String apInterfaz = "";
 
     private ScheduledExecutorService exec;
     private ConnectivityManager cm;
@@ -105,6 +110,15 @@ public class GuardService extends Service {
     private long ultimoEstadoMs;
     private double ultimaTempRegistrada = Double.NaN;
     private int chequeosEncendido;
+
+    // Modo sin red: punto de acceso local
+    private WifiManager.LocalOnlyHotspotReservation reserva;
+    private boolean apSolicitado;
+    private long apReintentoDesdeMs;
+    private volatile InetAddress apLocal;
+    private volatile InetAddress apBroadcast;
+    private volatile DatagramSocket apSocket;
+    private final android.os.Handler principal = new android.os.Handler(android.os.Looper.getMainLooper());
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -133,7 +147,7 @@ public class GuardService extends Service {
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wifiguardian:keepalive");
         wakeLock.setReferenceCounted(false);
 
-        Registro.evento(this, "SERVICIO_INICIADO", "pantalla_apagada=" + prefs(this).getBoolean(PREF_PANTALLA_APAGADA, false)
+        Registro.evento(this, "SERVICIO_INICIADO", "pantalla_apagada=" + prefs(this).getBoolean(PREF_PANTALLA_APAGADA, true)
                 + " read_logs=" + tienePermiso("android.permission.READ_LOGS")
                 + " dump=" + tienePermiso("android.permission.DUMP"));
 
@@ -152,6 +166,8 @@ public class GuardService extends Service {
         exec.scheduleAtFixedRate(this::latido, 0, INTERVALO_MS, TimeUnit.MILLISECONDS);
         exec.scheduleAtFixedRate(this::revisionPeriodica, 30, 30, TimeUnit.SECONDS);
         exec.schedule(this::revisarArranque, 90, TimeUnit.SECONDS);
+        // Sin red al iniciar (p. ej. tras actualizar la app): crear el punto de acceso de inmediato, no esperar 30 s.
+        principal.postDelayed(this::evaluarSinRed, 1500);
         if (tienePermiso("android.permission.READ_LOGS")) {
             exec.execute(this::capturarLogcat);
         }
@@ -171,6 +187,7 @@ public class GuardService extends Service {
         if (exec != null) exec.shutdownNow();
         if (logcat != null) logcat.destroy();
         cerrarSocket();
+        detenerAp("servicio_detenido");
         if (wakeLock.isHeld()) wakeLock.release();
         super.onDestroy();
     }
@@ -190,6 +207,7 @@ public class GuardService extends Service {
             cerrarSocket();
             Registro.evento(GuardService.this, "WIFI_CONECTADO", "");
             actualizarWakeLock();
+            principal.post(GuardService.this::evaluarSinRed);
         }
 
         @Override
@@ -216,16 +234,23 @@ public class GuardService extends Service {
                 cerrarSocket();
                 Registro.evento(GuardService.this, "WIFI_DESCONECTADO", "enviados=" + enviados + " errores=" + errores);
                 actualizarWakeLock();
+                principal.post(GuardService.this::evaluarSinRed);
             }
         }
     };
 
-    /** Se ejecuta cada 200 ms: manda 1 byte por UDP al router (puerto 9, "discard"), solo por la red Wi-Fi. */
+    /**
+     * Se ejecuta cada 200 ms: manda 1 byte por UDP al router (puerto 9, "discard"), solo por la red Wi-Fi.
+     * Sin red, lo manda en broadcast por el punto de acceso local, si está activo.
+     */
     private void latido() {
+        if (!pantallaEncendida && !prefs(this).getBoolean(PREF_PANTALLA_APAGADA, true)) return;
         Network red = redWifi;
         InetAddress dst = destino;
-        if (red == null || dst == null) return;
-        if (!pantallaEncendida && !prefs(this).getBoolean(PREF_PANTALLA_APAGADA, false)) return;
+        if (red == null || dst == null) {
+            latidoAp();
+            return;
+        }
         try {
             DatagramSocket s = socket;
             if (s == null) {
@@ -241,6 +266,133 @@ public class GuardService extends Service {
         }
     }
 
+    private void latidoAp() {
+        InetAddress local = apLocal, bc = apBroadcast;
+        if (local == null || bc == null) return;
+        try {
+            DatagramSocket s = apSocket;
+            if (s == null) {
+                s = new DatagramSocket(new java.net.InetSocketAddress(local, 0));
+                s.setBroadcast(true);
+                apSocket = s;
+            }
+            s.send(new DatagramPacket(new byte[]{0}, 1, bc, 9));
+            enviados++;
+        } catch (Exception e) {
+            errores++;
+            DatagramSocket s = apSocket;
+            apSocket = null;
+            if (s != null) s.close();
+        }
+    }
+
+    // ---------------------------------------------------------------- modo sin red (punto de acceso local)
+
+    static boolean permisoSinRed(Context c) {
+        return c.checkSelfPermission("android.permission.NEARBY_WIFI_DEVICES") == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Decide si el punto de acceso local debe estar encendido. Se llama siempre en el hilo principal. */
+    void evaluarSinRed() {
+        WifiManager wm = getSystemService(WifiManager.class);
+        boolean querer = corriendo
+                && prefs(this).getBoolean(PREF_SIN_RED, false)
+                && permisoSinRed(this)
+                && redWifi == null
+                && wm.getWifiState() == WifiManager.WIFI_STATE_ENABLED
+                && !prefs(this).getBoolean(PREF_ESPERANDO_ENFRIAR, false)
+                && (pantallaEncendida || prefs(this).getBoolean(PREF_PANTALLA_APAGADA, true));
+        if (querer && reserva == null && !apSolicitado && System.currentTimeMillis() >= apReintentoDesdeMs) {
+            iniciarAp(wm);
+        } else if (!querer && (reserva != null || apSolicitado)) {
+            detenerAp(redWifi != null ? "red_conectada" : "condiciones");
+        }
+    }
+
+    private void iniciarAp(WifiManager wm) {
+        apSolicitado = true;
+        try {
+            wm.startLocalOnlyHotspot(new WifiManager.LocalOnlyHotspotCallback() {
+                @Override
+                public void onStarted(WifiManager.LocalOnlyHotspotReservation r) {
+                    apSolicitado = false;
+                    if (!corriendo || redWifi != null) {
+                        r.close();
+                        return;
+                    }
+                    reserva = r;
+                    apActivo = true;
+                    principal.postDelayed(GuardService.this::buscarInterfazAp, 500);
+                }
+
+                @Override
+                public void onStopped() {
+                    reserva = null;
+                    apSolicitado = false;
+                    limpiarAp();
+                    Registro.evento(GuardService.this, "AP_LOCAL_DETENIDO", "por_sistema");
+                }
+
+                @Override
+                public void onFailed(int reason) {
+                    apSolicitado = false;
+                    limpiarAp();
+                    apReintentoDesdeMs = System.currentTimeMillis() + 60_000;
+                    Registro.evento(GuardService.this, "AP_LOCAL_ERROR", "motivo=" + reason);
+                }
+            }, principal);
+        } catch (Exception e) {
+            apSolicitado = false;
+            apReintentoDesdeMs = System.currentTimeMillis() + 60_000;
+            Registro.evento(this, "AP_LOCAL_ERROR", e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
+    /** Encuentra la interfaz del punto de acceso (IPv4 privada que no sea la del cliente Wi-Fi ni la red móvil). */
+    private void buscarInterfazAp() {
+        if (reserva == null) return;
+        try {
+            for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                String n = ni.getName();
+                if (!ni.isUp() || ni.isLoopback() || n.equals("wlan0") || n.startsWith("rmnet") || n.startsWith("dummy")
+                        || n.startsWith("tun") || n.startsWith("ipsec")) continue;
+                for (java.net.InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                    InetAddress a = ia.getAddress();
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress() && ia.getBroadcast() != null) {
+                        apLocal = a;
+                        apBroadcast = ia.getBroadcast();
+                        apInterfaz = n;
+                        Registro.evento(this, "AP_LOCAL_INICIADO", "iface=" + n);
+                        return;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        // La interfaz aún no tiene dirección: reintentar un par de veces.
+        if (apInterfaz.isEmpty()) principal.postDelayed(this::buscarInterfazAp, 1000);
+    }
+
+    private void detenerAp(String motivo) {
+        WifiManager.LocalOnlyHotspotReservation r = reserva;
+        reserva = null;
+        apSolicitado = false;
+        boolean estaba = apActivo;
+        limpiarAp();
+        if (r != null) r.close();
+        if (estaba) Registro.evento(this, "AP_LOCAL_DETENIDO", motivo);
+    }
+
+    private void limpiarAp() {
+        apActivo = false;
+        apInterfaz = "";
+        apLocal = null;
+        apBroadcast = null;
+        DatagramSocket s = apSocket;
+        apSocket = null;
+        if (s != null) s.close();
+    }
+
     private void cerrarSocket() {
         DatagramSocket s = socket;
         socket = null;
@@ -248,7 +400,7 @@ public class GuardService extends Service {
     }
 
     private void actualizarWakeLock() {
-        boolean querer = redWifi != null && prefs(this).getBoolean(PREF_PANTALLA_APAGADA, false);
+        boolean querer = (redWifi != null || apActivo) && prefs(this).getBoolean(PREF_PANTALLA_APAGADA, true);
         if (querer && !wakeLock.isHeld()) wakeLock.acquire();
         if (!querer && wakeLock.isHeld()) wakeLock.release();
     }
@@ -262,13 +414,16 @@ public class GuardService extends Service {
             if (Intent.ACTION_SCREEN_ON.equals(a)) {
                 pantallaEncendida = true;
                 Registro.evento(c, "PANTALLA_ENCENDIDA", "");
+                evaluarSinRed();
             } else if (Intent.ACTION_SCREEN_OFF.equals(a)) {
                 pantallaEncendida = false;
                 Registro.evento(c, "PANTALLA_APAGADA", "");
+                evaluarSinRed();
             } else if (WifiManager.WIFI_STATE_CHANGED_ACTION.equals(a)) {
                 int st = i.getIntExtra(WifiManager.EXTRA_WIFI_STATE, -1);
                 int prev = i.getIntExtra(WifiManager.EXTRA_PREVIOUS_WIFI_STATE, -1);
                 Registro.evento(c, "WIFI_ESTADO", nombreEstado(prev) + "->" + nombreEstado(st));
+                principal.postDelayed(GuardService.this::evaluarSinRed, 3000);
                 if (st == WifiManager.WIFI_STATE_DISABLED || st == WifiManager.WIFI_STATE_UNKNOWN) {
                     exec.schedule(GuardService.this::analizarApagado, 25, TimeUnit.SECONDS);
                 }
@@ -336,11 +491,11 @@ public class GuardService extends Service {
 
         String consejo;
         if (!Double.isNaN(t) && t <= umbralReinicio(this)) {
-            consejo = getString(R.string.alert_cool, Registro.grados(t));
+            consejo = getString(R.string.alert_cool, Registro.mostrar(this, t));
         } else {
-            consejo = getString(R.string.alert_hot, Registro.grados(t),
+            consejo = getString(R.string.alert_hot, Registro.mostrar(this, t),
                     Registro.cargando(this) ? getString(R.string.alert_unplug) : "",
-                    Registro.grados(umbralReinicio(this)));
+                    Registro.mostrar(this, umbralReinicio(this)));
         }
         Notification n2 = new Notification.Builder(this, CANAL_ALERTA)
                 .setSmallIcon(R.drawable.ic_stat)
@@ -374,7 +529,7 @@ public class GuardService extends Service {
             p.edit().putBoolean(PREF_AVISO_FRIO, true).apply();
             Registro.evento(this, "AVISO_YA_FRIO", Registro.grados(t));
             nm.cancel(NOTIF_ALERTA);
-            String txt = getString(R.string.ready_text, Registro.grados(t));
+            String txt = getString(R.string.ready_text, Registro.mostrar(this, t));
             nm.notify(NOTIF_FRIO, new Notification.Builder(this, CANAL_ALERTA)
                     .setSmallIcon(R.drawable.ic_stat)
                     .setContentTitle(getString(R.string.ready_title))
@@ -387,6 +542,7 @@ public class GuardService extends Service {
     }
 
     private void revisionPeriodica() {
+        principal.post(this::evaluarSinRed);
         actualizarWakeLock();
         vigilarEnfriamiento();
         getSystemService(NotificationManager.class).notify(NOTIF_ESTADO, notificacionEstado(textoEstado()));
@@ -409,10 +565,11 @@ public class GuardService extends Service {
         double t = Registro.temperaturaNum(this);
         String base;
         if (prefs(this).getBoolean(PREF_ESPERANDO_ENFRIAR, false)) base = getString(R.string.st_waiting_cool);
+        else if (!wifiConectado && apActivo) base = getString(R.string.st_ap);
         else if (!wifiConectado) base = getString(R.string.st_no_wifi);
-        else if (!pantallaEncendida && !prefs(this).getBoolean(PREF_PANTALLA_APAGADA, false)) base = getString(R.string.st_paused);
+        else if (!pantallaEncendida && !prefs(this).getBoolean(PREF_PANTALLA_APAGADA, true)) base = getString(R.string.st_paused);
         else base = getString(R.string.st_protecting);
-        String temp = Registro.grados(t) + (!Double.isNaN(t) && t >= umbralRiesgo(this) ? " ⚠" : "");
+        String temp = Registro.mostrar(this, t) + (!Double.isNaN(t) && t >= umbralRiesgo(this) ? " ⚠" : "");
         return getString(R.string.st_format, base, temp, caidas);
     }
 

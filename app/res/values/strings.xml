@@ -8,6 +8,7 @@
     <string name="ch_alert">Wi-Fi drops</string>
     <string name="st_starting">Starting…</string>
     <string name="st_waiting_cool">Wi-Fi down · waiting for it to cool down</string>
+    <string name="st_ap">Protecting without a network (local hotspot)</string>
     <string name="st_no_wifi">No Wi-Fi connected</string>
     <string name="st_paused">Paused (screen off)</string>
     <string name="st_protecting">Protecting Wi-Fi</string>
@@ -25,6 +26,8 @@
     <string name="h_down">Wi-Fi down</string>
     <string name="h_down_cool">It is cool now: turn the phone off completely and turn it back on.</string>
     <string name="h_down_hot">Let it cool down before restarting. I will tell you when it drops below %1$s.</string>
+    <string name="h_ap">Protected without a network</string>
+    <string name="h_ap_txt">Local hotspot active (%1$s). It turns off when you connect to a network.</string>
     <string name="h_no_wifi">No Wi-Fi</string>
     <string name="h_no_wifi_txt">Protection starts automatically when you connect to a network.</string>
     <string name="h_hot">Protected · high temperature</string>
@@ -45,7 +48,7 @@
 
     <!-- Temperature card -->
     <string name="temp_title">Temperature and risk</string>
-    <string name="temp_hint">Reference measured on a Pixel 8 Pro: the chip failed to start above 30 °C and worked below 28 °C. You can adjust these limits for your phone.</string>
+    <string name="temp_hint">Reference measured on a Pixel 8 Pro: the chip failed to start above 30 °C (86 °F) and worked below 28 °C (82 °F). You can adjust these limits for your phone.</string>
     <string name="temp_charging">It is charging: charging heats it up.</string>
     <string name="temp_adjust">Adjust limits</string>
     <string name="th_title">Temperature limits</string>
@@ -61,6 +64,13 @@
     <string name="s_active_sub">Keeps the chip awake while you use the phone</string>
     <string name="s_screen">Protect with screen off</string>
     <string name="s_screen_sub">More protection, higher battery use</string>
+    <string name="s_nonet">Protect without a network</string>
+    <string name="s_nonet_sub">With no Wi-Fi network, creates a temporary local hotspot to keep the chip awake. Uses more battery; nearby devices can see it as a password-protected network.</string>
+    <string name="s_nonet_denied">Permission needed: allow "Nearby devices" for Wi-Fi Guardian.</string>
+    <string name="s_unit">Temperature unit</string>
+    <string name="unit_auto">Automatic (%1$s)</string>
+    <string name="unit_c">Celsius (°C)</string>
+    <string name="unit_f">Fahrenheit (°F)</string>
     <string name="bat_title">Allow running in the background</string>
     <string name="bat_txt">Without this, Android may close the protection to save battery.</string>
     <string name="bat_btn">Allow</string>
@@ -87,6 +97,12 @@
     <string name="e_charging">Charging</string>
     <string name="e_screen_on">Protect with screen off: yes</string>
     <string name="e_screen_off">Protect with screen off: no</string>
+    <string name="e_ap_on">Local hotspot on</string>
+    <string name="e_ap_on_sub">Keeping the chip awake without a network</string>
+    <string name="e_ap_off">Local hotspot off</string>
+    <string name="e_ap_err">Could not start the local hotspot</string>
+    <string name="e_nonet_on">Protect without a network: yes</string>
+    <string name="e_nonet_off">Protect without a network: no</string>
     <string name="e_thresholds">Temperature limits changed</string>
 
     <!-- Footer / about -->
@@ -98,4 +114,29 @@
     <string name="about_text">On some Pixel phones the Wi-Fi chip randomly stops working: Wi-Fi will not turn on or drops by itself, and sometimes Bluetooth goes with it.\n\nWhat we found: the failure happens in the physical link between the processor and the Wi-Fi chip (PCIe). The driver puts the chip to sleep after just 0.5 s without traffic, and the link has to be re-established every time it wakes up. A faulty link eventually fails at one of those wake-ups, and it gets much worse with heat.\n\nWhat this app does:\n🛡️ Protects actively: it sends a tiny packet to your router every 0.2 s, only over Wi-Fi, so the chip never sits idle, never falls asleep, and never has to wake up again, which is exactly where it fails. It does not modify the chip, the driver or the system, and it needs no root.\n📊 Watches and warns: it detects drops, logs temperature and tells you when the phone is cool enough to restart.\n\nIf your Wi-Fi is already down:\n1. Turn the phone off completely.\n2. Let it cool down for 15–20 minutes: no case, no charger, in a cool place or in front of a fan. Never in the freezer or the fridge: condensation can damage it.\n3. Turn it on, open Wi-Fi Guardian and turn on Wi-Fi.\n\nThis is a workaround for a hardware problem, not a repair. It may use a bit more battery. It is free and open source.\n\nMade with ❤️ in Chile 🇨🇱 · by Totihue</string>
     <string name="about_github">View on GitHub</string>
     <string name="about_close">Close</string>
+    <string name="setup_title">Finish setup</string>
+    <string name="setup_sub">These permissions keep the protection running.</string>
+    <string name="setup_notif">Notifications</string>
+    <string name="setup_notif_sub">To warn you when the chip goes down</string>
+    <string name="setup_bat">Run in the background</string>
+    <string name="setup_bat_sub">So Android does not close the protection</string>
+    <string name="setup_near">Nearby devices</string>
+    <string name="setup_near_sub">Needed to protect without a network</string>
+    <string name="setup_allow">Allow</string>
+    <string name="live_pps">%1$d packets/s</string>
+    <string name="live_idle">Standing by</string>
+    <string name="k_since">No drops for</string>
+    <string name="k_since_never">since protection started</string>
+    <string name="k_drops24">Drops · 24 h</string>
+    <string name="k_total">%1$d in total</string>
+    <string name="k_packets">Packets</string>
+    <string name="chart_title">Temperature · last 12 h</string>
+    <string name="chart_empty">Collecting data…</string>
+    <string name="chart_legend">Red dots: chip drops · Shaded: caution and risk zones</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="dur_dh">%1$d d %2$d h</string>
+    <string name="dur_hm">%1$d h %2$d min</string>
+    <string name="dur_m">%1$d min</string>
+    <string name="s_limits_val">Safe below %1$s · risk from %2$s</string>
 </resources>

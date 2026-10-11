@@ -8,6 +8,7 @@
     <string name="ch_alert">Caídas del Wi-Fi</string>
     <string name="st_starting">Iniciando…</string>
     <string name="st_waiting_cool">Wi-Fi caído · esperando que se enfríe</string>
+    <string name="st_ap">Protegiendo sin red (punto de acceso local)</string>
     <string name="st_no_wifi">Sin Wi-Fi conectado</string>
     <string name="st_paused">En pausa (pantalla apagada)</string>
     <string name="st_protecting">Protegiendo el Wi-Fi</string>
@@ -25,6 +26,8 @@
     <string name="h_down">Wi-Fi caído</string>
     <string name="h_down_cool">Ya está fresco: apaga el teléfono por completo y vuelve a encenderlo.</string>
     <string name="h_down_hot">Déjalo enfriar antes de reiniciar. Te avisaré cuando baje de %1$s.</string>
+    <string name="h_ap">Protegido sin red</string>
+    <string name="h_ap_txt">Punto de acceso local activo (%1$s). Se apaga solo al conectarte a una red.</string>
     <string name="h_no_wifi">Sin Wi-Fi</string>
     <string name="h_no_wifi_txt">La protección se activará sola al conectarte a una red.</string>
     <string name="h_hot">Protegido · temperatura alta</string>
@@ -61,6 +64,13 @@
     <string name="s_active_sub">Mantiene despierto el chip mientras usas el teléfono</string>
     <string name="s_screen">Proteger con la pantalla apagada</string>
     <string name="s_screen_sub">Más protección, mayor consumo de batería</string>
+    <string name="s_nonet">Proteger sin red</string>
+    <string name="s_nonet_sub">Sin red Wi-Fi, crea un punto de acceso local temporal para mantener despierto el chip. Gasta más batería; los dispositivos cercanos lo ven como una red protegida con clave.</string>
+    <string name="s_nonet_denied">Falta un permiso: permite "Dispositivos cercanos" para Wi-Fi Guardián.</string>
+    <string name="s_unit">Unidad de temperatura</string>
+    <string name="unit_auto">Automática (%1$s)</string>
+    <string name="unit_c">Celsius (°C)</string>
+    <string name="unit_f">Fahrenheit (°F)</string>
     <string name="bat_title">Permitir funcionamiento en segundo plano</string>
     <string name="bat_txt">Sin esto, Android puede cerrar la protección para ahorrar batería.</string>
     <string name="bat_btn">Permitir</string>
@@ -87,6 +97,12 @@
     <string name="e_charging">Cargando</string>
     <string name="e_screen_on">Protección con pantalla apagada: sí</string>
     <string name="e_screen_off">Protección con pantalla apagada: no</string>
+    <string name="e_ap_on">Punto de acceso local encendido</string>
+    <string name="e_ap_on_sub">Manteniendo el chip despierto sin red</string>
+    <string name="e_ap_off">Punto de acceso local apagado</string>
+    <string name="e_ap_err">No se pudo crear el punto de acceso local</string>
+    <string name="e_nonet_on">Protección sin red: sí</string>
+    <string name="e_nonet_off">Protección sin red: no</string>
     <string name="e_thresholds">Límites de temperatura cambiados</string>
 
     <!-- Pie / acerca de -->
@@ -98,4 +114,29 @@
     <string name="about_text">En algunos teléfonos Pixel el chip de Wi-Fi deja de funcionar al azar: el Wi-Fi no enciende o se cae solo, y a veces arrastra al Bluetooth.\n\nLo que descubrimos: el fallo está en la conexión física entre el procesador y el chip de Wi-Fi (PCIe). El driver duerme el chip tras apenas 0,5 s sin tráfico, y cada vez que despierta hay que volver a establecer esa conexión. Una conexión defectuosa termina fallando en uno de esos despertares, y empeora mucho con el calor.\n\nQué hace esta app:\n🛡️ Protege activamente: envía un paquete minúsculo a tu router cada 0,2 s, solo por Wi-Fi, para que el chip nunca esté ocioso, no se duerma y no tenga que volver a despertar, que es justo donde falla. No modifica el chip, el driver ni el sistema, y no necesita root.\n📊 Vigila y avisa: detecta caídas, registra la temperatura y te dice cuándo el teléfono está lo bastante frío para reiniciar.\n\nSi tu Wi-Fi ya está caído:\n1. Apaga el teléfono por completo.\n2. Déjalo enfriar 15–20 minutos: sin funda, sin cargador, en un lugar fresco o frente a un ventilador. Nunca en el freezer ni en el refrigerador: la condensación puede dañarlo.\n3. Enciéndelo, abre Wi-Fi Guardián y activa el Wi-Fi.\n\nEs una mitigación para un problema de hardware, no una reparación. Puede gastar algo más de batería. Es gratis y de código abierto.\n\nHecho con ❤️ en Chile 🇨🇱 · by Totihue</string>
     <string name="about_github">Ver en GitHub</string>
     <string name="about_close">Cerrar</string>
+    <string name="setup_title">Completa la configuración</string>
+    <string name="setup_sub">Estos permisos mantienen la protección funcionando.</string>
+    <string name="setup_notif">Notificaciones</string>
+    <string name="setup_notif_sub">Para avisarte cuando se caiga el chip</string>
+    <string name="setup_bat">Funcionar en segundo plano</string>
+    <string name="setup_bat_sub">Para que Android no cierre la protección</string>
+    <string name="setup_near">Dispositivos cercanos</string>
+    <string name="setup_near_sub">Necesario para proteger sin red</string>
+    <string name="setup_allow">Permitir</string>
+    <string name="live_pps">%1$d paquetes/s</string>
+    <string name="live_idle">En espera</string>
+    <string name="k_since">Sin caídas hace</string>
+    <string name="k_since_never">desde que inició la protección</string>
+    <string name="k_drops24">Caídas · 24 h</string>
+    <string name="k_total">%1$d en total</string>
+    <string name="k_packets">Paquetes</string>
+    <string name="chart_title">Temperatura · últimas 12 h</string>
+    <string name="chart_empty">Reuniendo datos…</string>
+    <string name="chart_legend">Puntos rojos: caídas del chip · Sombreado: zonas de precaución y riesgo</string>
+    <string name="today">Hoy</string>
+    <string name="yesterday">Ayer</string>
+    <string name="dur_dh">%1$d d %2$d h</string>
+    <string name="dur_hm">%1$d h %2$d min</string>
+    <string name="dur_m">%1$d min</string>
+    <string name="s_limits_val">Seguro bajo %1$s · riesgo desde %2$s</string>
 </resources>

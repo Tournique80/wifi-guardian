@@ -81,6 +81,34 @@ final class Registro {
         return bm != null && bm.isCharging();
     }
 
+    static final String PREF_UNIDAD = "unidad"; // "" = automático según el país, "C" o "F"
+
+    /** true si se deben mostrar grados Fahrenheit. */
+    static boolean fahrenheit(Context c) {
+        String u = c.getSharedPreferences("guardian", Context.MODE_PRIVATE).getString(PREF_UNIDAD, "");
+        if (u.equals("F")) return true;
+        if (u.equals("C")) return false;
+        String pais = Locale.getDefault().getCountry();
+        return pais.equals("US") || pais.equals("LR") || pais.equals("MM") || pais.equals("BS")
+                || pais.equals("BZ") || pais.equals("KY") || pais.equals("PW");
+    }
+
+    /** Convierte °C a la unidad elegida (sin texto). */
+    static double enUnidad(Context c, double celsius) {
+        return fahrenheit(c) ? celsius * 9 / 5 + 32 : celsius;
+    }
+
+    static double aCelsius(Context c, double valor) {
+        return fahrenheit(c) ? (valor - 32) * 5 / 9 : valor;
+    }
+
+    /** Temperatura para mostrar al usuario, en la unidad elegida: "28,0 °C" o "82.4 °F". */
+    static String mostrar(Context c, double celsius) {
+        if (Double.isNaN(celsius)) return "?";
+        return String.format(Locale.getDefault(), "%.1f %s", enUnidad(c, celsius), fahrenheit(c) ? "°F" : "°C");
+    }
+
+    /** Formato fijo en °C para los registros. */
     static String grados(double t) {
         return Double.isNaN(t) ? "?" : String.format(Locale.getDefault(), "%.1f °C", t);
     }
@@ -88,6 +116,43 @@ final class Registro {
     static int termico(Context c) {
         PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
         return pm == null ? -1 : pm.getCurrentThermalStatus();
+    }
+
+    /**
+     * Eventos desde un instante dado, como {msEpoch(Long), evento, detalle, tempC*10 (Long, o Long.MIN_VALUE)}.
+     * Lee el archivo rotado y el actual, para el gráfico y los indicadores.
+     */
+    static List<Object[]> desde(Context c, long desdeMs) {
+        List<Object[]> res = new ArrayList<>();
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+        File base = new File(dir(c), EVENTOS);
+        for (File arch : new File[]{new File(base.getPath() + ".1"), base}) {
+            if (!arch.exists()) continue;
+            try {
+                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(arch));
+                String l;
+                while ((l = r.readLine()) != null) {
+                    String[] p = l.split(";", -1);
+                    if (p.length < 5 || p[0].length() < 19) continue;
+                    long ms;
+                    try {
+                        ms = f.parse(p[0]).getTime();
+                    } catch (Exception e) {
+                        continue;
+                    }
+                    if (ms < desdeMs) continue;
+                    long t = Long.MIN_VALUE;
+                    try {
+                        if (!p[4].isEmpty()) t = Math.round(Double.parseDouble(p[4].replace(',', '.')) * 10);
+                    } catch (Exception ignored) {
+                    }
+                    res.add(new Object[]{ms, p[1], p[2], t});
+                }
+                r.close();
+            } catch (Exception ignored) {
+            }
+        }
+        return res;
     }
 
     /** Últimas n líneas de eventos.csv, para mostrar en pantalla. */
